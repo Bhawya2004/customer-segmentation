@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Customer Segmentation Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+  <style>
+    /* ── Reset & Tokens ───────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0f1117;
+      --surface:  #1a1d27;
+      --border:   #2a2d3a;
+      --text:     #e8eaf0;
+      --muted:    #8b8fa8;
+      --c0: #E74C3C;
+      --c1: #3498DB;
+      --c2: #2ECC71;
+      --c3: #F39C12;
+      --c4: #9B59B6;
+      --accent:   #6C63FF;
+      --radius:   12px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ───────────────────────────────────── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 32px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    header .logo {
+      width: 38px; height: 38px;
+      background: var(--accent);
+      border-radius: 10px;
+      display: grid; place-items: center;
+      font-size: 20px;
+    }
+    header h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.3px; }
+    header p  { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+
+    /* ── Layout ───────────────────────────────────── */
+    main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
+    section { margin-bottom: 32px; }
+    section > h2 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    /* ── Stat Cards ───────────────────────────────── */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 14px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      transition: border-color .2s;
+    }
+    .stat-card:hover { border-color: var(--accent); }
+    .stat-card .val {
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--accent);
+    }
+    .stat-card .lbl {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* ── Chart Grid ───────────────────────────────── */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .chart-grid.three { grid-template-columns: 1fr 1fr 1fr; }
+    @media (max-width: 900px) {
+      .chart-grid, .chart-grid.three { grid-template-columns: 1fr; }
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .chart-card h3 {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+      color: var(--text);
+    }
+    .chart-card canvas { max-height: 300px; }
+    .chart-card.tall  canvas { max-height: 380px; }
+
+    /* ── Cluster Cards ────────────────────────────── */
+    .cluster-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 14px;
+    }
+    .cluster-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      position: relative;
+      overflow: hidden;
+      transition: transform .2s, border-color .2s;
+    }
+    .cluster-card:hover { transform: translateY(-3px); border-color: var(--accent); }
+    .cluster-card .bar-bg {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 3px; background: var(--border);
+    }
+    .cluster-card .bar-fill {
+      height: 100%;
+      transition: width 1s ease;
+    }
+    .cluster-card .cname {
+      font-size: 0.8rem; font-weight: 700; margin-bottom: 8px;
+    }
+    .cluster-card .cnum {
+      font-size: 1.6rem; font-weight: 700;
+    }
+    .cluster-card .cpct {
+      font-size: 0.75rem; color: var(--muted);
+    }
+    .cluster-card .meta {
+      margin-top: 10px; font-size: 0.72rem; color: var(--muted);
+      line-height: 1.7;
+    }
+
+    /* ── View Toggle ──────────────────────────────── */
+    .toggle-group {
+      display: flex; gap: 8px; margin-bottom: 14px;
+    }
+    .toggle-btn {
+      padding: 6px 16px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: all .2s;
+    }
+    .toggle-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+
+    /* ── Loading ──────────────────────────────────── */
+    .loading {
+      display: flex; align-items: center; justify-content: center;
+      height: 120px; color: var(--muted); font-size: 0.85rem;
+      gap: 10px;
+    }
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Error Banner ─────────────────────────────── */
+    .error-banner {
+      background: #2d1515;
+      border: 1px solid #7a2828;
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      color: #ff8080;
+      font-size: 0.85rem;
+      display: none;
+    }
+    .error-banner.show { display: block; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">📊</div>
+  <div>
+    <h1>Customer Segmentation Dashboard</h1>
+    <p>Mall Customers · K-Means (k=5) · PCA & t-SNE</p>
+  </div>
+</header>
+
+<main>
+
+  <!-- Error Banner -->
+  <div class="error-banner" id="errBanner">
+    ⚠️ Could not load data — please run the Jupyter notebooks (1_EDA → 2_KMeans → 3_PCA_vs_TSNE) first, then restart Flask.
+  </div>
+
+  <!-- 1. Overview Stats -->
+  <section>
+    <h2>Overview</h2>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="val" id="s-total">—</div><div class="lbl">Total Customers</div></div>
+      <div class="stat-card"><div class="val" id="s-clusters">—</div><div class="lbl">Segments Found</div></div>
+      <div class="stat-card"><div class="val" id="s-income">—</div><div class="lbl">Avg Income (k$)</div></div>
+      <div class="stat-card"><div class="val" id="s-score">—</div><div class="lbl">Avg Spending Score</div></div>
+      <div class="stat-card"><div class="val" id="s-female">—</div><div class="lbl">Female Customers</div></div>
+      <div class="stat-card"><div class="val" id="s-male">—</div><div class="lbl">Male Customers</div></div>
+    </div>
+  </section>
+
+  <!-- 2. Cluster Breakdown -->
+  <section>
+    <h2>Customer Segments</h2>
+    <div class="cluster-grid" id="clusterGrid">
+      <div class="loading"><div class="spinner"></div>Loading segments…</div>
+    </div>
+  </section>
+
+  <!-- 3. Charts Row 1 -->
+  <section>
+    <h2>Distributions</h2>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <h3>Cluster Sizes</h3>
+        <canvas id="chartSizes"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3>Avg Income &amp; Spending Score by Cluster</h3>
+        <canvas id="chartProfile"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Scatter Plots -->
+  <section>
+    <h2>Scatter Plots</h2>
+    <div class="toggle-group">
+      <button class="toggle-btn active" onclick="switchScatter('kmeans', this)">K-Means (Income vs Score)</button>
+      <button class="toggle-btn" onclick="switchScatter('pca', this)">PCA</button>
+      <button class="toggle-btn" onclick="switchScatter('tsne', this)">t-SNE</button>
+    </div>
+    <div class="chart-card tall">
+      <h3 id="scatterTitle">K-Means Clusters — Income vs Spending Score</h3>
+      <canvas id="chartScatter"></canvas>
+    </div>
+  </section>
+
+  <!-- 5. Age Distribution -->
+  <section>
+    <h2>Age Distribution per Cluster</h2>
+    <div class="chart-card">
+      <h3>Age Groups</h3>
+      <canvas id="chartAge"></canvas>
+    </div>
+  </section>
+
+</main>
+
+<script>
+// ── Colors & Config ─────────────────────────────────────────
+const COLORS = ['#E74C3C','#3498DB','#2ECC71','#F39C12','#9B59B6'];
+const NAMES  = [
+  'Average Customers',
+  'High Income, High Spend',
+  'Low Income, High Spend',
+  'High Income, Low Spend',
+  'Low Income, Low Spend'
+];
+
+const CHART_DEFAULTS = {
+  responsive: true,
+  maintainAspectRatio: true,
+  plugins: { legend: { labels: { color: '#8b8fa8', boxWidth: 12, font: { size: 11 } } } },
+  scales: {
+    x: { ticks: { color: '#8b8fa8' }, grid: { color: '#2a2d3a' } },
+    y: { ticks: { color: '#8b8fa8' }, grid: { color: '#2a2d3a' } }
+  }
+};
+
+// ── Helpers ──────────────────────────────────────────────────
+async function get(url) {
+  const r = await fetch(url);
+  const data = await r.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+function showError(msg) {
+  const el = document.getElementById('errBanner');
+  el.textContent = '⚠️ ' + msg;
+  el.classList.add('show');
+}
+
+// ── Init ─────────────────────────────────────────────────────
+let scatterChart = null;
+let scatterData  = {};
+
+window.addEventListener('DOMContentLoaded', async () => {
+  try {
+    await Promise.all([loadOverview(), loadClusters(), loadScatter()]);
+  } catch(e) {
+    showError(e.message || 'Failed to load data. Run the notebooks first.');
+  }
+});
+
+// ── Overview Stats ───────────────────────────────────────────
+async function loadOverview() {
+  const d = await get('/api/overview');
+  document.getElementById('s-total').textContent   = d.total_customers;
+  document.getElementById('s-clusters').textContent = d.num_clusters;
+  document.getElementById('s-income').textContent  = d.avg_income;
+  document.getElementById('s-score').textContent   = d.avg_score;
+  document.getElementById('s-female').textContent  = d.gender_counts['Female'] || d.gender_counts['female'] || '—';
+  document.getElementById('s-male').textContent    = d.gender_counts['Male']   || d.gender_counts['male']   || '—';
+}
+
+// ── Cluster Cards ────────────────────────────────────────────
+async function loadClusters() {
+  const clusters = await get('/api/clusters');
+  const grid = document.getElementById('clusterGrid');
+  grid.innerHTML = '';
+
+  clusters.forEach(c => {
+    grid.innerHTML += `
+      <div class="cluster-card">
+        <div class="cname" style="color:${c.color}">Cluster ${c.id}: ${c.name}</div>
+        <div class="cnum" style="color:${c.color}">${c.size}</div>
+        <div class="cpct">${c.pct}% of customers</div>
+        <div class="meta">
+          Avg Age: <b>${c.avg_age}</b><br>
+          Avg Income: <b>${c.avg_income}k</b><br>
+          Avg Score: <b>${c.avg_score}</b>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" style="background:${c.color};width:${c.pct}%"></div></div>
+      </div>`;
+  });
+
+  drawSizesChart(clusters);
+  drawProfileChart(clusters);
+  drawAgeChart();
+}
+
+// ── Cluster Sizes Donut ──────────────────────────────────────
+function drawSizesChart(clusters) {
+  new Chart(document.getElementById('chartSizes'), {
+    type: 'doughnut',
+    data: {
+      labels: clusters.map(c => `C${c.id}`),
+      datasets: [{ data: clusters.map(c => c.size), backgroundColor: COLORS, borderWidth: 2, borderColor: '#1a1d27' }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { position: 'right', labels: { color: '#8b8fa8', font:{size:11} } },
+        tooltip: { callbacks: { label: ctx => ` ${clusters[ctx.dataIndex].name}: ${ctx.raw} customers` } }
+      }
+    }
+  });
+}
+
+// ── Profile Bar Chart ────────────────────────────────────────
+function drawProfileChart(clusters) {
+  new Chart(document.getElementById('chartProfile'), {
+    type: 'bar',
+    data: {
+      labels: clusters.map(c => `C${c.id}`),
+      datasets: [
+        { label: 'Avg Income (k$)', data: clusters.map(c => c.avg_income), backgroundColor: '#6C63FF', borderRadius: 4 },
+        { label: 'Avg Score',       data: clusters.map(c => c.avg_score),  backgroundColor: '#4ECDC4', borderRadius: 4 }
+      ]
+    },
+    options: { ...CHART_DEFAULTS, scales: { ...CHART_DEFAULTS.scales, y: { ...CHART_DEFAULTS.scales.y, beginAtZero: true } } }
+  });
+}
+
+// ── Scatter Plot ─────────────────────────────────────────────
+async function loadScatter() {
+  const [km, pca, tsne] = await Promise.all([
+    get('/api/scatter/kmeans'),
+    get('/api/scatter/pca'),
+    get('/api/scatter/tsne')
+  ]);
+  scatterData = { kmeans: km, pca: pca, tsne: tsne };
+  drawScatter('kmeans');
+}
+
+function drawScatter(type) {
+  const pts = scatterData[type] || [];
+  if (!pts.length) return;
+
+  const datasets = COLORS.map((color, i) => ({
+    label: NAMES[i],
+    data: pts.filter(p => p.cluster === i).map(p => ({ x: p.x, y: p.y })),
+    backgroundColor: color + 'cc',
+    pointRadius: 5,
+    pointHoverRadius: 7
+  }));
+
+  const titles = {
+    kmeans: 'K-Means — Income vs Spending Score',
+    pca:    'PCA — PC1 vs PC2',
+    tsne:   't-SNE — Dim 1 vs Dim 2'
+  };
+  const xLabels = { kmeans: 'Annual Income (k$)', pca: 'PC1', tsne: 't-SNE Dim 1' };
+  const yLabels = { kmeans: 'Spending Score',     pca: 'PC2', tsne: 't-SNE Dim 2' };
+
+  document.getElementById('scatterTitle').textContent = titles[type];
+
+  if (scatterChart) scatterChart.destroy();
+
+  scatterChart = new Chart(document.getElementById('chartScatter'), {
+    type: 'scatter',
+    data: { datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: { legend: { labels: { color: '#8b8fa8', font:{size:11} } } },
+      scales: {
+        x: { title: { display: true, text: xLabels[type], color: '#8b8fa8' }, ticks: { color: '#8b8fa8' }, grid: { color: '#2a2d3a' } },
+        y: { title: { display: true, text: yLabels[type], color: '#8b8fa8' }, ticks: { color: '#8b8fa8' }, grid: { color: '#2a2d3a' } }
+      }
+    }
+  });
+}
+
+function switchScatter(type, btn) {
+  document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  drawScatter(type);
+}
+
+// ── Age Distribution Stacked Bar ─────────────────────────────
+async function drawAgeChart() {
+  const d = await get('/api/age_distribution');
+  const ageGroups = Object.keys(d);
+
+  const datasets = COLORS.map((color, i) => ({
+    label: `C${i}`,
+    data: ageGroups.map(ag => d[ag][String(i)] || 0),
+    backgroundColor: color,
+    borderRadius: 3
+  }));
+
+  new Chart(document.getElementById('chartAge'), {
+    type: 'bar',
+    data: { labels: ageGroups, datasets },
+    options: {
+      ...CHART_DEFAULTS,
+      plugins: { ...CHART_DEFAULTS.plugins, legend: { ...CHART_DEFAULTS.plugins.legend } },
+      scales: {
+        x: { stacked: true, ticks: { color: '#8b8fa8' }, grid: { color: '#2a2d3a' } },
+        y: { stacked: true, ticks: { color: '#8b8fa8' }, grid: { color: '#2a2d3a' } }
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>
